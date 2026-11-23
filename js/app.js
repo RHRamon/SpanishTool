@@ -17,7 +17,7 @@
   const setName = s => EN ? (window.SENTENCE_SETS_EN[s] || s) : s;
 
   // ---------- instellingen & opslag ----------
-  const VERSION = '1.1';        // ophogen bij elke push, staat naast het logo
+  const VERSION = '1.2';        // ophogen bij elke push, staat naast het logo
   const KEY = EN ? 'spaanstool-en-v1' : 'spaanstool-v1';
   const INTERVALS = [0, 1, 2, 4, 7, 14, 30, 60, 120, 240]; // dagen per "bak"
   const MAXB = INTERVALS.length - 1;
@@ -469,7 +469,7 @@
       return {
         badge: TENSES[card.tense].label,
         prompt: `<span class="pers">${esc(PERSONS[card.p])}</span> ${esc(card.verb.v)}`,
-        sub: `${esc(meaning(card.verb))} · ${esc(PERSON_NATIVE[card.p])} · <span class="muted">${esc(tenseDesc(card.tense))}</span>`,
+        sub: `${esc(meaning(card.verb))} · ${esc(window.Literal.literal(card.verb.v, card.tense, card.p, LANG) || PERSON_NATIVE[card.p])} · <span class="muted">${esc(tenseDesc(card.tense))}</span>`,
         answers: f, lang: 'es', verb: true, say: PRON_SPEAK[card.p] + ' ' + f[0],
       };
     }
