@@ -17,7 +17,7 @@
   const setName = s => EN ? (window.SENTENCE_SETS_EN[s] || s) : s;
 
   // ---------- instellingen & opslag ----------
-  const VERSION = '1.2';        // ophogen bij elke push, staat naast het logo
+  const VERSION = '1.3';        // ophogen bij elke push, staat naast het logo
   const KEY = EN ? 'spaanstool-en-v1' : 'spaanstool-v1';
   const INTERVALS = [0, 1, 2, 4, 7, 14, 30, 60, 120, 240]; // dagen per "bak"
   const MAXB = INTERVALS.length - 1;
@@ -1093,12 +1093,14 @@
         st.due = t + Math.max(1, Math.round(INTERVALS[st.b] / 2));
       } else {
         st.b = isNew ? LEARNED_B : Math.min(MAXB, st.b + 1); // nieuw en meteen goed = kende je al
+        delete st.missed; // herhaling weer goed: volgende misser is weer een eerste
         st.due = t + INTERVALS[st.b];
       }
     } else {
       if (!isNew && !extra && !st.learn) st.lapses++;
-      // terug naar de leerfase; een kaart die je goed kende zakt maar half terug
-      if (!st.learn) st.b = Math.max(1, Math.floor(st.b / 2));
+      // terug naar de leerfase; eerste misser kost 1 bak, bij de volgende herhaling
+      // opnieuw fout (dan ben je het echt kwijt) gaat hij 3 bakken terug
+      if (!st.learn) { st.b = Math.max(1, st.b - (st.missed ? 3 : 1)); st.missed = true; }
       st.learn = 1; st.dueAt = nw + MIN; st.due = t; st.ok = false; delete st.known;
       if (!sess.failed.has(card.id)) { sess.failed.add(card.id); sess.wrong.push(card); }
       later(3 + (Math.random() * 3 | 0));
