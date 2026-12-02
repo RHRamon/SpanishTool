@@ -17,7 +17,7 @@
   const setName = s => EN ? (window.SENTENCE_SETS_EN[s] || s) : s;
 
   // ---------- instellingen & opslag ----------
-  const VERSION = '1.3';        // ophogen bij elke push, staat naast het logo
+  const VERSION = '1.4';        // ophogen bij elke push, staat naast het logo
   const KEY = EN ? 'spaanstool-en-v1' : 'spaanstool-v1';
   const INTERVALS = [0, 1, 2, 4, 7, 14, 30, 60, 120, 240]; // dagen per "bak"
   const MAXB = INTERVALS.length - 1;
@@ -467,9 +467,12 @@
     if (card.kind === 'verbs') {
       const f = Check.splitAnswers(form(card.verb, card.tense, card.p));
       return {
+        // tijd bovenaan bij elkaar: Spaanse naam + korte uitleg (zonder voorbeeldvorm)
         badge: TENSES[card.tense].label,
+        badgeHtml: `<span class="tensechip"><b>${esc(TENSES[card.tense].label)}</b> ${esc(tenseDesc(card.tense).split(' · ')[0])}</span>`,
         prompt: `<span class="pers">${esc(PERSONS[card.p])}</span> ${esc(card.verb.v)}`,
-        sub: `${esc(meaning(card.verb))} · ${esc(window.Literal.literal(card.verb.v, card.tense, card.p, LANG) || PERSON_NATIVE[card.p])} · <span class="muted">${esc(tenseDesc(card.tense))}</span>`,
+        // letterlijke vertaling bevat de betekenis al; anders persoon + betekenis
+        sub: esc(window.Literal.literal(card.verb.v, card.tense, card.p, LANG) || `${PERSON_NATIVE[card.p]} · ${meaning(card.verb)}`),
         answers: f, lang: 'es', verb: true, say: PRON_SPEAK[card.p] + ' ' + f[0],
       };
     }
@@ -965,7 +968,7 @@
     const card = sess.queue[0], v = view(card);
     Object.assign(sess, { v, state: 'asking', res: null, hint: 0, plays: 0 });
     const isNew = !S.cards[card.id];
-    $('#pbadge').innerHTML = esc(v.badge) + (isNew ? ` <span class="new">${tr('nieuw', 'new')}</span>`
+    $('#pbadge').innerHTML = (v.badgeHtml || esc(v.badge)) + (isNew ? ` <span class="new">${tr('nieuw', 'new')}</span>`
       : (sess.failed.has(card.id) ? ` <span class="again">${tr('nog een keer', 'once more')}</span>` : '') + ' ' + dotsHtml(score(S.cards[card.id])));
     $('#pprompt').innerHTML = v.prompt;
     $('#pprompt').className = 'prompt' + (v.long ? ' long' : '') + (v.listen ? ' listen' : '');
