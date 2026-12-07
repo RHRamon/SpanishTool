@@ -17,7 +17,7 @@
   const setName = s => EN ? (window.SENTENCE_SETS_EN[s] || s) : s;
 
   // ---------- instellingen & opslag ----------
-  const VERSION = '1.5';        // ophogen bij elke push, staat naast het logo
+  const VERSION = '1.6';        // ophogen bij elke push, staat naast het logo
   const KEY = EN ? 'spaanstool-en-v1' : 'spaanstool-v1';
   const INTERVALS = [0, 1, 2, 4, 7, 14, 30, 60, 120, 240]; // dagen per "bak"
   const MAXB = INTERVALS.length - 1;
@@ -78,6 +78,7 @@
     S.savedAt = Date.now();
     try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
     if (SERVER) { dirty = true; clearTimeout(pushTimer); pushTimer = setTimeout(push, 800); }
+    cloudSchedule();
   }
   async function push() {
     clearTimeout(pushTimer);
@@ -99,7 +100,14 @@
         'Your progress is stored in this browser only. Download a backup now and then via Settings.')],
       browser: ['ok', tr('Opgeslagen in browser', 'Saved in browser'), tr('Je voortgang staat in deze browser. Download af en toe een backup via Instellingen.',
         'Your progress is stored in this browser. Download a backup now and then via Settings.')],
-    }[syncState];
+      'c-ok': ['ok', tr('Gesynchroniseerd', 'Synced'), tr('Je voortgang staat ook in je GitHub en wordt automatisch bijgewerkt op je andere apparaten.',
+        'Your progress is also stored in your GitHub and kept up to date on your other devices automatically.')],
+      'c-busy': ['ok', tr('Synchroniseren…', 'Syncing…'), tr('Bezig met synchroniseren via GitHub.', 'Syncing via GitHub.')],
+      'c-error': ['err', tr('Niet gesynchroniseerd', 'Not synced'), tr('Geen verbinding met GitHub. De app probeert het later opnieuw; je voortgang staat veilig op dit apparaat.',
+        'No connection to GitHub. The app will try again later; your progress is safe on this device.')],
+      'c-auth': ['err', tr('Sleutel werkt niet', 'Key not working'), tr('Je GitHub-sleutel werkt niet meer (verlopen of ingetrokken?). Koppel opnieuw via Instellingen.',
+        'Your GitHub key no longer works (expired or revoked?). Connect again in Settings.')],
+    }[cloud && syncState !== 'error' ? 'c-' + cloudState : syncState];
     el.className = 'sync ' + m[0]; el.textContent = m[1]; el.title = m[2];
   }
   async function loadFromServer() {
@@ -149,6 +157,114 @@
     S = merge(data); save(); push(); buildWords(); pickVoice(); rerender();
     msg(tr(`Voortgang overgenomen (van ${when}).`, `Progress taken over (from ${when}).`));
   }
+
+  // ---------- automatisch synchroniseren via een privé GitHub Gist ----------
+  // De sleutel en het gist-id staan apart in deze browser, nooit in de voortgang zelf (dus ook niet in backups of overzetcodes).
+  // In de gist staat per taal één bestand met de overzetcode. Is maar één kant veranderd sinds de laatste sync, dan wint die;
+  // zijn beide apparaten veranderd, dan vraagt de app welke je wilt houden.
+  const CKEY = 'spaanstool-cloud';
+  const GFILE = 'spaanstool-' + LANG + '.txt';
+  const GFILE_RE = /^spaanstool-(nl|en)\.txt$/;
+  const BASE = 'base-' + LANG;                 // savedAt van de laatst gesynchroniseerde versie
+  const TOKEN_URL = 'https://github.com/settings/tokens/new?scopes=gist&description=Vamos%20sync';
+  let cloud = null;
+  try { cloud = JSON.parse(localStorage.getItem(CKEY)) || null; } catch (e) {}
+  let cloudState = 'busy', cloudTimer = null, cloudDirty = false, cloudReady = false, cloudBusy = false;
+
+  function cloudStore() { try { cloud ? localStorage.setItem(CKEY, JSON.stringify(cloud)) : localStorage.removeItem(CKEY); } catch (e) {} }
+  function setCloud(st) { cloudState = st; renderSync(); }
+  async function gh(path, opts = {}) {
+    const ac = new AbortController(), t = setTimeout(() => ac.abort(), 10000);
+    try {
+      const r = await fetch('https://api.github.com' + path, {
+        ...opts, signal: ac.signal, cache: 'no-store',
+        headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + cloud.token, ...(opts.body ? { 'Content-Type': 'application/json' } : {}) },
+      });
+      if (r.status === 401 || r.status === 403) { const e = new Error('auth'); e.auth = true; throw e; }
+      if (!r.ok) throw new Error('http ' + r.status);
+      return r.json();
+    } finally { clearTimeout(t); }
+  }
+  async function cloudRead() {
+    const f = (await gh('/gists/' + cloud.gist)).files[GFILE];
+    if (!f) return null;
+    const text = f.truncated ? await (await fetch(f.raw_url, { cache: 'no-store' })).text() : f.content;
+    return readCode(text.trim());
+  }
+  async function cloudWrite() {
+    const savedAt = S.savedAt;
+    await gh('/gists/' + cloud.gist, { method: 'PATCH', body: JSON.stringify({ files: { [GFILE]: { content: await makeCode() } } }) });
+    cloud[BASE] = savedAt; cloud.at = Date.now(); cloudStore();
+  }
+  function cloudAdopt(data) {
+    S = merge(data);
+    try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {}
+    if (SERVER) { dirty = true; push(); }
+    cloud[BASE] = S.savedAt; cloud.at = Date.now(); cloudStore();
+    buildWords(); pickVoice(); rerender();
+  }
+  const describe = d => {
+    const when = d.savedAt ? new Date(d.savedAt).toLocaleString(EN ? 'en-GB' : 'nl-NL', { dateStyle: 'medium', timeStyle: 'short' }) : '?';
+    return tr(`${when}, ${Object.keys(d.cards || {}).length} kaarten`, `${when}, ${Object.keys(d.cards || {}).length} cards`);
+  };
+  // Haalt de online versie op en zet de nieuwste aan beide kanten neer.
+  async function cloudSync() {
+    if (!cloud || !cloud.gist || cloudBusy || current === 'practice') return; // niet midden in een ronde je kaarten vervangen
+    cloudBusy = true; setCloud('busy');
+    try {
+      const remote = await cloudRead();
+      const base = cloud[BASE] || 0, rAt = remote ? remote.savedAt || 0 : 0, lAt = S.savedAt || 0;
+      if (!remote) await cloudWrite();
+      else if (rAt === lAt) { cloud[BASE] = rAt; cloud.at = Date.now(); cloudStore(); }
+      else {
+        const remoteNew = rAt > base, localNew = lAt > base;
+        let useRemote = remoteNew === localNew ? null : remoteNew;
+        if (useRemote === null && remoteNew) useRemote = confirm(tr(
+          `Je voortgang is op twee apparaten veranderd.\n\nOnline: ${describe(remote)}\nDit apparaat: ${describe(S)}\n\nOK = de online versie gebruiken\nAnnuleren = deze versie houden (de online versie wordt overschreven)`,
+          `Your progress changed on two devices.\n\nOnline: ${describe(remote)}\nThis device: ${describe(S)}\n\nOK = use the online version\nCancel = keep this version (the online one is overwritten)`));
+        if (useRemote === null) useRemote = rAt > lAt;
+        if (useRemote && current === 'practice') { setCloud('ok'); return; }
+        if (useRemote) cloudAdopt(remote); else await cloudWrite();
+      }
+      cloudReady = true; setCloud('ok');
+    } catch (e) { setCloud(e.auth ? 'auth' : 'error'); }
+    finally { cloudBusy = false; }
+    if (cloudReady && cloudDirty) cloudFlush();
+  }
+  function cloudSchedule() {
+    if (!cloud) return;
+    cloudDirty = true; clearTimeout(cloudTimer);
+    cloudTimer = setTimeout(cloudFlush, 5000);
+  }
+  async function cloudFlush() {
+    clearTimeout(cloudTimer);
+    if (!cloud || !cloudReady || !cloudDirty || cloudBusy) return;
+    cloudDirty = false; cloudBusy = true;
+    try { await cloudWrite(); setCloud('ok'); }
+    catch (e) { cloudDirty = true; setCloud(e.auth ? 'auth' : 'error'); }
+    finally { cloudBusy = false; }
+  }
+  async function cloudConnect(token) {
+    cloud = { token };
+    try {
+      let id = null;
+      for (let page = 1; page <= 10 && !id; page++) {
+        const list = await gh(`/gists?per_page=100&page=${page}`);
+        const g = list.find(g => Object.keys(g.files || {}).some(f => GFILE_RE.test(f)));
+        if (g) id = g.id; else if (list.length < 100) break;
+      }
+      if (!id) {
+        const g = await gh('/gists', { method: 'POST', body: JSON.stringify({
+          description: '¡Vamos! voortgang (automatische sync)', public: false, files: { [GFILE]: { content: await makeCode() } } }) });
+        id = g.id; cloud[BASE] = S.savedAt;
+      }
+      cloud.gist = id; cloud.at = Date.now(); cloudStore();
+      await cloudSync();
+    } catch (e) { cloud = null; cloudStore(); throw e; }
+  }
+  function cloudDisconnect() { cloud = null; cloudReady = false; cloudDirty = false; clearTimeout(cloudTimer); cloudStore(); }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') cloudFlush(); else cloudSync(); });
+  window.addEventListener('online', () => cloudSync());
 
   if (SERVER) {
     const check =() => fetch('api/ping').then(() => { if (dirty) push(); else if (syncState === 'error') setSync('saved'); }, () => setSync('error'));
@@ -909,6 +1025,33 @@
         </div>
       </section>
 
+      <section class="sheet" id="cloudsheet">
+        <h2>${tr('Automatisch synchroniseren', 'Sync automatically')}</h2>
+        ${cloud && cloud.gist ? `
+        <p class="note">${tr('Gekoppeld aan je GitHub. Je voortgang gaat automatisch mee naar je andere apparaten waar je hetzelfde hebt ingesteld.',
+          'Connected to your GitHub. Your progress follows you automatically to your other devices set up the same way.')}
+          ${cloud.at ? tr('Laatst gesynchroniseerd: ', 'Last synced: ') + new Date(cloud.at).toLocaleString(EN ? 'en-GB' : 'nl-NL', { dateStyle: 'medium', timeStyle: 'short' }) + '.' : ''}</p>
+        <div class="row wrap">
+          <button class="btn quiet" id="gsync">${tr('Nu synchroniseren', 'Sync now')}</button>
+          <button class="link danger" id="gunlink">${tr('Ontkoppelen', 'Disconnect')}</button>
+          <span class="note" id="gmsg" aria-live="polite"></span>
+        </div>` : `
+        <p class="note">${tr('Oefen je op je laptop én je telefoon? Koppel dan beide aan je (gratis) GitHub-account. Je voortgang wordt dan in een privé-opslagplek bewaard en gaat automatisch mee naar het andere apparaat. Iedereen gebruikt zijn eigen account, dus ieders voortgang blijft gescheiden.',
+          'Practising on both your laptop and your phone? Connect both to your (free) GitHub account. Your progress is then kept in a private storage space and follows you to the other device automatically. Everyone uses their own account, so progress stays separate.')}</p>
+        <ol class="steps note">
+          <li>${tr(`Open <a href="${TOKEN_URL}" target="_blank" rel="noopener">deze GitHub-pagina</a> en log in (of maak een gratis account).`,
+                   `Open <a href="${TOKEN_URL}" target="_blank" rel="noopener">this GitHub page</a> and sign in (or create a free account).`)}</li>
+          <li>${tr('Kies bij <b>Expiration</b> voor <b>No expiration</b>. Laat alleen <b>gist</b> aangevinkt.', 'Under <b>Expiration</b> choose <b>No expiration</b>. Leave only <b>gist</b> ticked.')}</li>
+          <li>${tr('Klik onderaan op <b>Generate token</b> en kopieer de sleutel (begint met <code>ghp_</code>).', 'Click <b>Generate token</b> at the bottom and copy the key (starts with <code>ghp_</code>).')}</li>
+          <li>${tr('Plak hem hieronder en klik op Koppelen. Doe daarna hetzelfde op je andere apparaat.', 'Paste it below and click Connect. Then do the same on your other device.')}</li>
+        </ol>
+        <div class="row wrap">
+          <input id="gtoken" type="password" autocomplete="off" spellcheck="false" placeholder="ghp_…" aria-label="${tr('GitHub-sleutel', 'GitHub key')}">
+          <button class="btn solid" id="gconnect">${tr('Koppelen', 'Connect')}</button>
+        </div>
+        <p class="note" id="gmsg" aria-live="polite"></p>`}
+      </section>
+
       <section class="sheet">
         <h2>${tr('Overzetten naar ander apparaat', 'Move to another device')}</h2>
         <p class="note">${tr('Verder oefenen op je telefoon (of weer terug op je laptop)? Kopieer of deel hier de overzetcode, stuur hem naar jezelf (bijvoorbeeld via WhatsApp of mail) en plak hem op het andere apparaat. Neem hem daarna ook weer mee terug, anders oefen je op het oude apparaat met verouderde voortgang.',
@@ -1290,6 +1433,25 @@
       return;
     }
     if (b.id === 'xtake') { takeCode($('#xcode').value); return; }
+    if (b.id === 'gconnect') {
+      const token = $('#gtoken').value.trim(), msg = $('#gmsg');
+      if (!token) { msg.textContent = tr('Plak eerst je sleutel in het vak.', 'Paste your key in the box first.'); return; }
+      b.disabled = true; msg.textContent = tr('Bezig met koppelen…', 'Connecting…');
+      cloudConnect(token).then(() => rerender(), err => {
+        b.disabled = false;
+        msg.textContent = err.auth ? tr('Deze sleutel werkt niet. Controleer of je hem helemaal hebt gekopieerd en of gist aangevinkt was.', 'This key does not work. Check that you copied all of it and that gist was ticked.')
+          : tr('Geen verbinding met GitHub. Probeer het zo nog eens.', 'Could not reach GitHub. Please try again shortly.');
+        renderSync();
+      });
+      return;
+    }
+    if (b.id === 'gsync') {
+      cloudSync().then(() => { rerender(); const m = $('#gmsg'); if (m) m.textContent = cloudState === 'ok' ? tr('Bijgewerkt.', 'Up to date.') : $('#sync').title; });
+      return;
+    }
+    if (b.id === 'gunlink' && confirm(tr('Ontkoppelen? Je voortgang blijft op dit apparaat staan, maar synchroniseert niet meer.', 'Disconnect? Your progress stays on this device but no longer syncs.'))) {
+      cloudDisconnect(); rerender(); return;
+    }
     if (b.id === 'reset' && confirm(tr('Alle voortgang wissen? Je eigen lijsten en aanpassingen blijven bewaard.', 'Reset all progress? Your own lists and edits will be kept.'))) {
       S.cards = {}; S.log = {}; save(); rerender();
     }
@@ -1393,6 +1555,7 @@
     // online: als app te installeren, werkt ook offline, en haalt altijd eerst de nieuwste versie op
     if (location.protocol === 'https:' && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
     await loadFromServer();
+    await cloudSync();
     migrate();
     buildWords();
     pickVoice();

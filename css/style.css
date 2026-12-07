@@ -227,6 +227,11 @@ main > section > * + * { margin-top: 28px; }
 .addlist[open] summary { margin-bottom: 4px; }
 #cname { margin: 14px 0 8px; }
 #xcode { display: block; width: 100%; margin: 12px 0 8px; padding: 9px 12px; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-ctl); resize: vertical; font-family: ui-monospace, Consolas, monospace; font-size: .75rem; word-break: break-all; }
+#gtoken { flex: 1 1 220px; min-width: 0; background: var(--bg); border: 1px solid var(--line); border-radius: var(--r-ctl); padding: 9px 12px; font-family: ui-monospace, Consolas, monospace; }
+.steps { padding-left: 1.3em; margin: 10px 0 12px; }
+.steps li { margin: 3px 0; }
+.steps a { color: var(--accent); }
+#cloudsheet .row + .note:empty { display: none; }
 #ctext { resize: vertical; font-family: ui-monospace, Consolas, monospace; font-size: .85rem; }
 .clist { list-style: none; padding: 0; margin: 16px 0 0; border-top: 1px solid var(--line); }
 .clist li { display: flex; justify-content: space-between; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: .925rem; }
