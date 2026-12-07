@@ -379,3 +379,16 @@ dialog.news .row { margin-top: 16px; }
 dialog.news .newtag { display: inline-block; background: var(--accent-soft); color: var(--accent-deep); border-radius: 6px; padding: 2px 9px; font-size: .8rem; font-weight: 600; }
 .note.warn { color: var(--warn); }
 .note.warn:empty { display: none; }
+
+/* balk "zet op beginscherm" (telefoon) */
+.installbar { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 20;
+  display: flex; align-items: center; gap: 12px; padding: 12px 10px 12px 14px; max-width: 520px; margin: 0 auto;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sheet); box-shadow: 0 10px 30px rgba(0,0,0,.22); }
+.installbar img { border-radius: 10px; flex: none; }
+.installbar .itext { flex: 1; min-width: 0; font-size: .875rem; line-height: 1.4; }
+.installbar .itext > b { display: block; font-size: .95rem; }
+.installbar .itext span { color: var(--muted); }
+.installbar .itext span b { color: var(--ink); font-weight: 600; }
+.installbar .btn { flex: none; padding: 8px 14px; }
+.installbar .iclose { flex: none; border: 0; background: none; color: var(--muted); font-size: 1.5rem; line-height: 1; width: 36px; height: 36px; border-radius: 50%; }
+body.drilling .installbar { display: none; }

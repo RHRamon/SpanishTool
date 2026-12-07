@@ -17,7 +17,7 @@
   const setName = s => EN ? (window.SENTENCE_SETS_EN[s] || s) : s;
 
   // ---------- instellingen & opslag ----------
-  const VERSION = '1.8';        // ophogen bij elke push, staat naast het logo
+  const VERSION = '1.9';        // ophogen bij elke push, staat naast het logo
   const KEY = EN ? 'spaanstool-en-v1' : 'spaanstool-v1';
   const INTERVALS = [0, 1, 2, 4, 7, 14, 30, 60, 120, 240]; // dagen per "bak"
   const MAXB = INTERVALS.length - 1;
@@ -1571,7 +1571,50 @@
     pickVoice();
     goHome();
     showNews();
+    installPromo();
   })();
+
+  // ---------- installeren als app (alleen telefoon/tablet, online versie) ----------
+  // Android/Chrome: eigen knop die de installatievraag van de browser opent.
+  // iPhone/iPad: een website mag daar niet zelf installeren, dus we leggen uit hoe het via Delen gaat.
+  // "Niet nu" → twee weken niet meer vragen.
+  let installEvt = null;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (installReady) installPromo(); });
+  window.addEventListener('appinstalled', () => { try { localStorage.setItem('spaanstool-install', 'done'); } catch (e) {} const b = $('.installbar'); if (b) b.remove(); });
+  let installReady = false;
+  function installPromo() {
+    installReady = true;
+    const IKEY = 'spaanstool-install', AGAIN = 14 * 86400000;
+    const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    if (standalone || location.protocol !== 'https:' || !matchMedia('(pointer: coarse)').matches || $('.installbar')) return;
+    try { const v = localStorage.getItem(IKEY); if (v === 'done' || (v && Date.now() - Number(v) < AGAIN)) return; } catch (e) { return; }
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (!ios && !installEvt) return; // browser biedt (nog) geen installatie aan
+    const news = $('dialog.news[open]');
+    if (news) { news.addEventListener('close', () => setTimeout(installPromo, 300), { once: true }); return; }
+    const SHARE = '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" style="vertical-align:-3px"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 15V3m0 0L8 7m4-4 4 4M7 10H5v11h14V10h-2"/></svg>';
+    const bar = document.createElement('div');
+    bar.className = 'installbar';
+    bar.setAttribute('role', 'region');
+    bar.setAttribute('aria-label', tr('App installeren', 'Install app'));
+    bar.innerHTML = `
+      <img src="icon-192.png" alt="" width="40" height="40">
+      <div class="itext"><b>${tr('Zet ¡Vamos! op je beginscherm', 'Add ¡Vamos! to your home screen')}</b>
+        <span>${ios ? tr(`Tik op ${SHARE} <b>Delen</b> en kies <b>Zet op beginscherm</b>.`, `Tap ${SHARE} <b>Share</b> and choose <b>Add to Home Screen</b>.`)
+          : tr('Opent als een gewone app, ook zonder internet.', 'Opens like a regular app, also offline.')}</span></div>
+      ${ios ? '' : `<button class="btn solid" data-inst="go">${tr('Installeren', 'Install')}</button>`}
+      <button class="iclose" data-inst="later" aria-label="${tr('Niet nu', 'Not now')}" title="${tr('Niet nu', 'Not now')}">×</button>`;
+    document.body.appendChild(bar);
+    bar.addEventListener('click', async e => {
+      const b = e.target.closest('[data-inst]'); if (!b) return;
+      if (b.dataset.inst === 'go' && installEvt) {
+        installEvt.prompt();
+        const { outcome } = await installEvt.userChoice; installEvt = null;
+        try { localStorage.setItem(IKEY, outcome === 'accepted' ? 'done' : String(Date.now())); } catch (err) {}
+      } else { try { localStorage.setItem(IKEY, String(Date.now())); } catch (err) {} }
+      bar.remove();
+    });
+  }
 
   // ---------- "nieuw"-melding: één keer per browser, voor iedereen die de app opent ----------
   // Voor een volgende melding: NEWS_ID veranderen en de tekst aanpassen.
