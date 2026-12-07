@@ -17,7 +17,7 @@
   const setName = s => EN ? (window.SENTENCE_SETS_EN[s] || s) : s;
 
   // ---------- instellingen & opslag ----------
-  const VERSION = '1.10';        // ophogen bij elke push, staat naast het logo
+  const VERSION = '1.11';        // ophogen bij elke push, staat naast het logo
   const KEY = EN ? 'spaanstool-en-v1' : 'spaanstool-v1';
   const INTERVALS = [0, 1, 2, 4, 7, 14, 30, 60, 120, 240]; // dagen per "bak"
   const MAXB = INTERVALS.length - 1;
@@ -1589,7 +1589,13 @@
     if (standalone || location.protocol !== 'https:' || !matchMedia('(pointer: coarse)').matches || $('.installbar')) return;
     try { const v = localStorage.getItem(IKEY); if (v === 'done' || (v && Date.now() - Number(v) < AGAIN)) return; } catch (e) { return; }
     const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-    if (!ios && !installEvt) return; // browser biedt (nog) geen installatie aan
+    // Android zonder installatieknop van de browser (bijv. Firefox): na een paar seconden uitleg via het menu tonen
+    const android = /android/i.test(navigator.userAgent);
+    if (!ios && !installEvt) {
+      if (!android) return;
+      if (!installPromo.waited) { installPromo.waited = true; setTimeout(installPromo, 4000); return; }
+    }
+    const menu = !ios && !installEvt;
     const news = $('dialog.news[open]');
     if (news) { news.addEventListener('close', () => setTimeout(installPromo, 300), { once: true }); return; }
     const SHARE = '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" style="vertical-align:-3px"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 15V3m0 0L8 7m4-4 4 4M7 10H5v11h14V10h-2"/></svg>';
@@ -1600,9 +1606,11 @@
     bar.innerHTML = `
       <img src="icon-192.png" alt="" width="40" height="40">
       <div class="itext"><b>${tr('Zet ¡Vamos! op je beginscherm', 'Add ¡Vamos! to your home screen')}</b>
-        <span>${ios ? tr(`Tik op ${SHARE} <b>Delen</b> en kies <b>Zet op beginscherm</b>.`, `Tap ${SHARE} <b>Share</b> and choose <b>Add to Home Screen</b>.`)
+        <span>${menu ? tr('Open het menu <b>⋮</b> van je browser en kies <b>Installeren</b> of <b>Toevoegen aan startscherm</b>.',
+            'Open your browser menu <b>⋮</b> and choose <b>Install</b> or <b>Add to Home screen</b>.')
+          : ios ? tr(`Tik op ${SHARE} <b>Delen</b> en kies <b>Zet op beginscherm</b>.`, `Tap ${SHARE} <b>Share</b> and choose <b>Add to Home Screen</b>.`)
           : tr('Opent als een gewone app, ook zonder internet.', 'Opens like a regular app, also offline.')}</span></div>
-      ${ios ? '' : `<button class="btn solid" data-inst="go">${tr('Installeren', 'Install')}</button>`}
+      ${ios || menu ? '' : `<button class="btn solid" data-inst="go">${tr('Installeren', 'Install')}</button>`}
       <button class="iclose" data-inst="later" aria-label="${tr('Niet nu', 'Not now')}" title="${tr('Niet nu', 'Not now')}">×</button>`;
     document.body.appendChild(bar);
     document.body.classList.add('has-installbar');
