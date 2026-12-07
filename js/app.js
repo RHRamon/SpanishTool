@@ -17,7 +17,7 @@
   const setName = s => EN ? (window.SENTENCE_SETS_EN[s] || s) : s;
 
   // ---------- instellingen & opslag ----------
-  const VERSION = '1.7';        // ophogen bij elke push, staat naast het logo
+  const VERSION = '1.8';        // ophogen bij elke push, staat naast het logo
   const KEY = EN ? 'spaanstool-en-v1' : 'spaanstool-v1';
   const INTERVALS = [0, 1, 2, 4, 7, 14, 30, 60, 120, 240]; // dagen per "bak"
   const MAXB = INTERVALS.length - 1;
@@ -108,7 +108,9 @@
       'c-auth': ['err', tr('Sleutel werkt niet', 'Key not working'), tr('Je GitHub-sleutel werkt niet meer (verlopen of ingetrokken?). Koppel opnieuw via Instellingen.',
         'Your GitHub key no longer works (expired or revoked?). Connect again in Settings.')],
     }[cloud && syncState !== 'error' ? 'c-' + cloudState : syncState];
-    el.className = 'sync ' + m[0]; el.textContent = m[1]; el.title = m[2];
+    el.className = 'sync ' + m[0]; el.innerHTML = `<span class="synct">${esc(m[1])}</span>`; el.title = m[2]; el.setAttribute('aria-label', m[1] + '. ' + m[2]);
+    const gs = $('#gstate'); // uitleg bij een probleem, in Instellingen (op de telefoon zie je alleen het bolletje)
+    if (gs) gs.textContent = cloud && (cloudState === 'error' || cloudState === 'auth') ? m[2] : '';
   }
   async function loadFromServer() {
     if (!SERVER) return;
@@ -704,7 +706,7 @@
     $('#topstats').innerHTML =
       `<span class="streak ${st ? 'on' : ''}" title="${tr('Dagen op rij geoefend', 'Days practised in a row')}"><b>${st}</b> ${days(st)} ${tr('op rij', 'in a row')}</span>` +
       `<span title="${tr('Dagen in totaal geoefend', 'Days practised in total')}"><b>${total}</b> ${days(total)} ${tr('totaal', 'total')}</span>` +
-      `<span title="${tr('Vandaag beantwoord', 'Answered today')}"><b>${L.reviews}</b> ${tr('vandaag', 'today')}</span><span id="sync"></span>`;
+      `<span title="${tr('Vandaag beantwoord', 'Answered today')}"><b>${L.reviews}</b> ${tr('vandaag', 'today')}</span><button type="button" id="sync"></button>`;
     renderSync();
   }
 
@@ -1035,7 +1037,8 @@
           <button class="btn quiet" id="gsync">${tr('Nu synchroniseren', 'Sync now')}</button>
           <button class="link danger" id="gunlink">${tr('Ontkoppelen', 'Disconnect')}</button>
           <span class="note" id="gmsg" aria-live="polite"></span>
-        </div>` : `
+        </div>
+        <p class="note warn" id="gstate" aria-live="polite"></p>` : `
         <p class="note">${tr('Oefen je op je laptop én je telefoon? Koppel dan beide aan je (gratis) GitHub-account. Je voortgang wordt dan in een privé-opslagplek bewaard en gaat automatisch mee naar het andere apparaat. Iedereen gebruikt zijn eigen account, dus ieders voortgang blijft gescheiden.',
           'Practising on both your laptop and your phone? Connect both to your (free) GitHub account. Your progress is then kept in a private storage space and follows you to the other device automatically. Everyone uses their own account, so progress stays separate.')}</p>
         <ol class="steps note">
@@ -1385,6 +1388,13 @@
     if (e.target.closest('#back')) goHome();
   });
   $('#brand').addEventListener('click', () => { if (sess && !sess.ended && !$('#practice').hidden) finish(); else goHome(); });
+
+  // statusbolletje rechtsboven: tik erop voor uitleg en instellingen
+  $('#topstats').addEventListener('click', e => {
+    if (!e.target.closest('#sync') || current === 'practice') return;
+    go('settings');
+    const el = $('#cloudsheet'); if (el) el.scrollIntoView({ block: 'start' });
+  });
 
   $('main').addEventListener('click', e => {
     const b = e.target.closest('button');

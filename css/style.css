@@ -75,7 +75,7 @@ kbd { border: 1px solid var(--line); border-bottom-width: 2px; background: var(-
 .topstats { margin-left: auto; display: flex; gap: 16px; color: var(--muted); font-size: .875rem; white-space: nowrap; }
 .topstats b { color: var(--ink); font-variant-numeric: tabular-nums; }
 .streak.on b { color: var(--saffron); }
-.sync { display: inline-flex; align-items: center; gap: 6px; cursor: help; }
+.sync { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 0; font: inherit; }
 .sync::before { content: ""; width: 7px; height: 7px; border-radius: 2px; background: currentColor; }
 .sync.ok { color: var(--good); }
 .sync.err { color: var(--warn); }
@@ -339,9 +339,16 @@ main > section > * + * { margin-top: 28px; }
 
 /* ---------- smal scherm ---------- */
 @media (max-width: 720px) {
-  .topin { gap: 14px; height: auto; flex-wrap: wrap; padding: 10px 16px 0; }
-  .topstats { margin-left: auto; }
-  .tabs { order: 3; width: 100%; height: 44px; overflow-x: auto; margin: 0 -8px; }
+  /* kop: rij 1 logo + reeks + statusbolletje, rij 2 de vier tabs over de hele breedte */
+  .topin { gap: 4px 12px; height: auto; flex-wrap: wrap; padding: 8px 16px 0; }
+  .brand { font-size: 1.3rem; }
+  .topstats { margin-left: auto; gap: 14px; }
+  .topstats > span:nth-child(2) { display: none; }
+  .sync { padding: 8px 0 8px 8px; }
+  .sync::before { width: 9px; height: 9px; border-radius: 50%; }
+  .synct { display: none; }
+  .tabs { order: 3; width: auto; flex: 1 0 100%; height: 44px; margin: 0 -16px; padding: 0 8px; gap: 0; }
+  .tabs button { flex: 1 1 auto; padding: 0 4px; font-size: .9rem; white-space: nowrap; }
   main { padding: 24px 16px 48px; }
   .sheet { padding: 18px 16px; }
   .today .go { width: 100%; }
@@ -370,3 +377,5 @@ dialog.news ul { padding-left: 1.2em; margin: 10px 0; }
 dialog.news li { margin: 6px 0; }
 dialog.news .row { margin-top: 16px; }
 dialog.news .newtag { display: inline-block; background: var(--accent-soft); color: var(--accent-deep); border-radius: 6px; padding: 2px 9px; font-size: .8rem; font-weight: 600; }
+.note.warn { color: var(--warn); }
+.note.warn:empty { display: none; }
