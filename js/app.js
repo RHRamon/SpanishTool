@@ -17,7 +17,7 @@
   const setName = s => EN ? (window.SENTENCE_SETS_EN[s] || s) : s;
 
   // ---------- instellingen & opslag ----------
-  const VERSION = '1.9';        // ophogen bij elke push, staat naast het logo
+  const VERSION = '1.10';        // ophogen bij elke push, staat naast het logo
   const KEY = EN ? 'spaanstool-en-v1' : 'spaanstool-v1';
   const INTERVALS = [0, 1, 2, 4, 7, 14, 30, 60, 120, 240]; // dagen per "bak"
   const MAXB = INTERVALS.length - 1;
@@ -1565,7 +1565,7 @@
     // online: als app te installeren, werkt ook offline, en haalt altijd eerst de nieuwste versie op
     if (location.protocol === 'https:' && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
     await loadFromServer();
-    await cloudSync();
+    await Promise.race([cloudSync(), new Promise(r => setTimeout(r, 3000))]); // traag netwerk: niet blijven wachten
     migrate();
     buildWords();
     pickVoice();
@@ -1580,7 +1580,7 @@
   // "Niet nu" → twee weken niet meer vragen.
   let installEvt = null;
   window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (installReady) installPromo(); });
-  window.addEventListener('appinstalled', () => { try { localStorage.setItem('spaanstool-install', 'done'); } catch (e) {} const b = $('.installbar'); if (b) b.remove(); });
+  window.addEventListener('appinstalled', () => { try { localStorage.setItem('spaanstool-install', 'done'); } catch (e) {} const b = $('.installbar'); if (b) b.remove(); document.body.classList.remove('has-installbar'); });
   let installReady = false;
   function installPromo() {
     installReady = true;
@@ -1605,6 +1605,7 @@
       ${ios ? '' : `<button class="btn solid" data-inst="go">${tr('Installeren', 'Install')}</button>`}
       <button class="iclose" data-inst="later" aria-label="${tr('Niet nu', 'Not now')}" title="${tr('Niet nu', 'Not now')}">×</button>`;
     document.body.appendChild(bar);
+    document.body.classList.add('has-installbar');
     bar.addEventListener('click', async e => {
       const b = e.target.closest('[data-inst]'); if (!b) return;
       if (b.dataset.inst === 'go' && installEvt) {
@@ -1612,7 +1613,7 @@
         const { outcome } = await installEvt.userChoice; installEvt = null;
         try { localStorage.setItem(IKEY, outcome === 'accepted' ? 'done' : String(Date.now())); } catch (err) {}
       } else { try { localStorage.setItem(IKEY, String(Date.now())); } catch (err) {} }
-      bar.remove();
+      bar.remove(); document.body.classList.remove('has-installbar');
     });
   }
 
