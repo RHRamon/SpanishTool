@@ -17,7 +17,7 @@
   const setName = s => EN ? (window.SENTENCE_SETS_EN[s] || s) : s;
 
   // ---------- instellingen & opslag ----------
-  const VERSION = '1.4';        // ophogen bij elke push, staat naast het logo
+  const VERSION = '1.5';        // ophogen bij elke push, staat naast het logo
   const KEY = EN ? 'spaanstool-en-v1' : 'spaanstool-v1';
   const INTERVALS = [0, 1, 2, 4, 7, 14, 30, 60, 120, 240]; // dagen per "bak"
   const MAXB = INTERVALS.length - 1;
@@ -114,8 +114,44 @@
       setSync('saved');
     } catch (e) { setSync('error'); }
   }
+  // Overzetcode: je hele voortgang als korte tekst (gzip + base64), om naar je telefoon of laptop te sturen.
+  const CODE_PREFIX = 'VAMOS1-' + LANG + ':';
+  async function makeCode() {
+    const gz = new Blob([JSON.stringify(S)]).stream().pipeThrough(new CompressionStream('gzip'));
+    const bytes = new Uint8Array(await new Response(gz).arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return CODE_PREFIX + btoa(bin);
+  }
+  async function readCode(code) {
+    const bin = atob(code.slice(code.indexOf(':') + 1));
+    const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+    const text = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    const data = JSON.parse(text);
+    if (!data || typeof data !== 'object' || !data.cards) throw new Error('bad data');
+    return data;
+  }
+  async function takeCode(raw) {
+    const msg = t => { const el = $('#xmsg'); if (el) el.textContent = t; };
+    const code = String(raw || '').replace(/\s+/g, '');
+    if (!code) return msg(tr('Plak eerst een overzetcode in het vak.', 'Paste a transfer code in the box first.'));
+    const m = /^VAMOS1-(nl|en):/.exec(code);
+    if (!m) return msg(tr('Dit is geen overzetcode van ¡Vamos!.', 'This is not a ¡Vamos! transfer code.'));
+    if (m[1] !== LANG) return msg(tr('Deze code is van de Engelse versie. Zet de taal hierboven op English en probeer opnieuw.',
+      'This code is from the Dutch version. Switch the language above to Nederlands and try again.'));
+    let data;
+    try { data = await readCode(code); }
+    catch (e) { return msg(tr('De code is niet compleet of beschadigd. Kopieer hem opnieuw, helemaal.', 'The code is incomplete or damaged. Copy it again, all of it.')); }
+    const when = data.savedAt ? new Date(data.savedAt).toLocaleString(EN ? 'en-GB' : 'nl-NL', { dateStyle: 'medium', timeStyle: 'short' }) : '?';
+    if ((data.savedAt || 0) < (S.savedAt || 0) && !confirm(tr(
+      `Deze code is van ${when} en ouder dan de voortgang op dit apparaat. Toch overnemen? Wat je hier sindsdien hebt geoefend gaat dan verloren.`,
+      `This code is from ${when}, older than the progress on this device. Take it over anyway? What you practised here since then will be lost.`))) return;
+    S = merge(data); save(); push(); buildWords(); pickVoice(); rerender();
+    msg(tr(`Voortgang overgenomen (van ${when}).`, `Progress taken over (from ${when}).`));
+  }
+
   if (SERVER) {
-    const check = () => fetch('api/ping').then(() => { if (dirty) push(); else if (syncState === 'error') setSync('saved'); }, () => setSync('error'));
+    const check =() => fetch('api/ping').then(() => { if (dirty) push(); else if (syncState === 'error') setSync('saved'); }, () => setSync('error'));
     setInterval(check, 4 * 60 * 1000);
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') check(); });
     window.addEventListener('pagehide', () => {
@@ -871,6 +907,21 @@
           <label class="btn quiet">${tr('Backup terugzetten', 'Restore backup')}<input type="file" id="import" accept=".json" hidden></label>
           <button class="link danger" id="reset">${tr('Voortgang wissen', 'Reset progress')}</button>
         </div>
+      </section>
+
+      <section class="sheet">
+        <h2>${tr('Overzetten naar ander apparaat', 'Move to another device')}</h2>
+        <p class="note">${tr('Verder oefenen op je telefoon (of weer terug op je laptop)? Kopieer of deel hier de overzetcode, stuur hem naar jezelf (bijvoorbeeld via WhatsApp of mail) en plak hem op het andere apparaat. Neem hem daarna ook weer mee terug, anders oefen je op het oude apparaat met verouderde voortgang.',
+          'Want to continue on your phone (or back on your laptop)? Copy or share the transfer code, send it to yourself (for example by WhatsApp or email) and paste it on the other device. Bring it back afterwards too, or the first device keeps working with outdated progress.')}</p>
+        <div class="row wrap">
+          <button class="btn solid" id="xcopy">${tr('Overzetcode kopiëren', 'Copy transfer code')}</button>
+          ${navigator.share ? `<button class="btn quiet" id="xshare">${tr('Overzetcode delen', 'Share transfer code')}</button>` : ''}
+        </div>
+        <textarea id="xcode" rows="3" placeholder="${tr('Plak hier de overzetcode van je andere apparaat', 'Paste the transfer code from your other device here')}"></textarea>
+        <div class="row wrap">
+          <button class="btn quiet" id="xtake">${tr('Voortgang overnemen', 'Take over progress')}</button>
+          <span class="note" id="xmsg" aria-live="polite"></span>
+        </div>
       </section>`;
   }
 
@@ -1225,6 +1276,20 @@
       a.click(); URL.revokeObjectURL(a.href);
       return;
     }
+    if (b.id === 'xcopy' || b.id === 'xshare') {
+      const msg = $('#xmsg');
+      makeCode().then(async code => {
+        if (b.id === 'xshare') {
+          try { await navigator.share({ title: '¡Vamos!', text: code }); msg.textContent = ''; }
+          catch (err) { if (err.name !== 'AbortError') msg.textContent = tr('Delen lukte niet, probeer kopiëren.', 'Sharing failed, try copying.'); }
+          return;
+        }
+        try { await navigator.clipboard.writeText(code); msg.textContent = tr('Gekopieerd. Stuur hem naar jezelf en plak hem op je andere apparaat.', 'Copied. Send it to yourself and paste it on your other device.'); }
+        catch (err) { const t = $('#xcode'); t.value = code; t.select(); msg.textContent = tr('Kopiëren lukte niet automatisch; de code staat in het vak, kopieer hem zelf.', 'Could not copy automatically; the code is in the box, copy it yourself.'); }
+      }).catch(() => { msg.textContent = tr('Deze browser kan geen overzetcode maken.', 'This browser cannot make a transfer code.'); });
+      return;
+    }
+    if (b.id === 'xtake') { takeCode($('#xcode').value); return; }
     if (b.id === 'reset' && confirm(tr('Alle voortgang wissen? Je eigen lijsten en aanpassingen blijven bewaard.', 'Reset all progress? Your own lists and edits will be kept.'))) {
       S.cards = {}; S.log = {}; save(); rerender();
     }
