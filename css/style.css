@@ -359,3 +359,14 @@ main > section > * + * { margin-top: 28px; }
   .topstats > span:nth-child(3) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* "nieuw"-melding */
+dialog.news { max-width: 460px; width: calc(100% - 32px); padding: 24px 26px; border: 1px solid var(--line); border-radius: var(--r-sheet);
+  background: var(--surface); color: var(--ink); box-shadow: 0 20px 50px rgba(0,0,0,.25); }
+dialog.news::backdrop { background: rgba(20, 14, 10, .45); }
+dialog.news h2 { margin: 10px 0 8px; font-size: 1.25rem; }
+dialog.news p, dialog.news li { line-height: 1.5; }
+dialog.news ul { padding-left: 1.2em; margin: 10px 0; }
+dialog.news li { margin: 6px 0; }
+dialog.news .row { margin-top: 16px; }
+dialog.news .newtag { display: inline-block; background: var(--accent-soft); color: var(--accent-deep); border-radius: 6px; padding: 2px 9px; font-size: .8rem; font-weight: 600; }

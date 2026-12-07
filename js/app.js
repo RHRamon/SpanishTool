@@ -17,7 +17,7 @@
   const setName = s => EN ? (window.SENTENCE_SETS_EN[s] || s) : s;
 
   // ---------- instellingen & opslag ----------
-  const VERSION = '1.6';        // ophogen bij elke push, staat naast het logo
+  const VERSION = '1.7';        // ophogen bij elke push, staat naast het logo
   const KEY = EN ? 'spaanstool-en-v1' : 'spaanstool-v1';
   const INTERVALS = [0, 1, 2, 4, 7, 14, 30, 60, 120, 240]; // dagen per "bak"
   const MAXB = INTERVALS.length - 1;
@@ -1560,5 +1560,48 @@
     buildWords();
     pickVoice();
     goHome();
+    showNews();
   })();
+
+  // ---------- "nieuw"-melding: één keer per browser, voor iedereen die de app opent ----------
+  // Voor een volgende melding: NEWS_ID veranderen en de tekst aanpassen.
+  function showNews() {
+    const NEWS_KEY = 'spaanstool-news', NEWS_ID = 'sync-1';
+    try { if (localStorage.getItem(NEWS_KEY) === NEWS_ID) return; } catch (e) { return; }
+    const seen = () => { try { localStorage.setItem(NEWS_KEY, NEWS_ID); } catch (e) {} };
+    if (cloud && cloud.gist) return seen(); // al ingesteld
+    const dlg = document.createElement('dialog');
+    dlg.className = 'news';
+    dlg.setAttribute('aria-labelledby', 'newsh');
+    dlg.innerHTML = `
+      <span class="newtag">${tr('Nieuw', 'New')}</span>
+      <h2 id="newsh">${tr('Oefen op je laptop én je telefoon', 'Practise on your laptop and your phone')}</h2>
+      <p>${tr('Je voortgang kan nu automatisch meegaan naar je andere apparaten. Oefen onderweg op je telefoon en ga thuis op je laptop verder waar je gebleven was.',
+        'Your progress can now follow you to your other devices automatically. Practise on your phone on the go and pick up on your laptop where you left off.')}</p>
+      <ul>
+        <li>${tr('Je koppelt elk apparaat één keer aan je gratis GitHub-account. Dat duurt een paar minuten; de uitleg staat stap voor stap in Instellingen.',
+          'You connect each device once to your free GitHub account. It takes a few minutes; Settings walks you through it step by step.')}</li>
+        <li>${tr('Daarna gaat alles vanzelf. Je voortgang staat in een privé-opslagplek die alleen jij kunt zien.',
+          'After that everything happens by itself. Your progress is kept in a private space only you can see.')}</li>
+        <li>${tr('Liever geen account? Met de overzetcode in Instellingen zet je je voortgang met de hand over.',
+          'Rather not have an account? Use the transfer code in Settings to move your progress by hand.')}</li>
+      </ul>
+      <p class="note">${tr('Tip: stel het eerst in op het apparaat waar je de meeste voortgang hebt.', 'Tip: set it up first on the device with the most progress.')}</p>
+      <div class="row wrap">
+        <button class="btn solid" data-news="go">${tr('Nu instellen', 'Set up now')}</button>
+        <button class="btn quiet" data-news="later">${tr('Later', 'Later')}</button>
+      </div>`;
+    document.body.appendChild(dlg);
+    dlg.addEventListener('close', () => { seen(); dlg.remove(); });
+    dlg.addEventListener('click', e => {
+      const b = e.target.closest('[data-news]');
+      if (!b) return;
+      dlg.close();
+      if (b && b.dataset.news === 'go') {
+        go('settings');
+        const el = $('#cloudsheet'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+    if (dlg.showModal) dlg.showModal(); else seen();
+  }
 })();
