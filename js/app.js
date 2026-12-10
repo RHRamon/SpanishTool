@@ -17,7 +17,7 @@
   const setName = s => EN ? (window.SENTENCE_SETS_EN[s] || s) : s;
 
   // ---------- instellingen & opslag ----------
-  const VERSION = '1.12';        // ophogen bij elke push, staat naast het logo
+  const VERSION = '1.13';        // ophogen bij elke push, staat naast het logo
   const KEY = EN ? 'spaanstool-en-v1' : 'spaanstool-v1';
   const INTERVALS = [0, 1, 2, 4, 7, 14, 30, 60, 120, 240]; // dagen per "bak"
   const MAXB = INTERVALS.length - 1;
@@ -493,7 +493,8 @@
   function score(st) {
     if (!st) return 0;
     if (st.known) return 5;
-    if (st.learn || st.b <= 1) return 1;
+    // ook in de leerfase na een misser: toon de bak waar hij naar terugkeert
+    if (st.b <= 1) return 1;
     return st.b === 2 ? 2 : st.b <= 4 ? 3 : st.b <= 6 ? 4 : 5;
   }
   const SCORE_NL = EN ? ['new', 'weak', 'shaky', 'okay', 'good', 'strong'] : ['nieuw', 'zwak', 'matig', 'redelijk', 'goed', 'sterk'];
