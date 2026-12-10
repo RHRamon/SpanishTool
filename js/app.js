@@ -17,7 +17,7 @@
   const setName = s => EN ? (window.SENTENCE_SETS_EN[s] || s) : s;
 
   // ---------- instellingen & opslag ----------
-  const VERSION = '1.11';        // ophogen bij elke push, staat naast het logo
+  const VERSION = '1.12';        // ophogen bij elke push, staat naast het logo
   const KEY = EN ? 'spaanstool-en-v1' : 'spaanstool-v1';
   const INTERVALS = [0, 1, 2, 4, 7, 14, 30, 60, 120, 240]; // dagen per "bak"
   const MAXB = INTERVALS.length - 1;
@@ -1035,6 +1035,7 @@
           ${cloud.at ? tr('Laatst gesynchroniseerd: ', 'Last synced: ') + new Date(cloud.at).toLocaleString(EN ? 'en-GB' : 'nl-NL', { dateStyle: 'medium', timeStyle: 'short' }) + '.' : ''}</p>
         <div class="row wrap">
           <button class="btn quiet" id="gsync">${tr('Nu synchroniseren', 'Sync now')}</button>
+          <button class="btn quiet" id="gcopy">${tr('Sleutel kopiëren', 'Copy key')}</button>
           <button class="link danger" id="gunlink">${tr('Ontkoppelen', 'Disconnect')}</button>
           <span class="note" id="gmsg" aria-live="polite"></span>
         </div>
@@ -1453,6 +1454,14 @@
           : tr('Geen verbinding met GitHub. Probeer het zo nog eens.', 'Could not reach GitHub. Please try again shortly.');
         renderSync();
       });
+      return;
+    }
+    if (b.id === 'gcopy') {
+      const msg = $('#gmsg'), key = cloud && cloud.token;
+      if (!key) return;
+      navigator.clipboard.writeText(key).then(
+        () => { msg.textContent = tr('Sleutel gekopieerd. Plak hem op je andere apparaat bij Koppelen. Deel hem met niemand anders.', 'Key copied. Paste it on your other device under Connect. Do not share it with anyone else.'); },
+        () => { msg.textContent = tr('Kopiëren lukte niet automatisch. Je sleutel: ', 'Could not copy automatically. Your key: ') + key; });
       return;
     }
     if (b.id === 'gsync') {
